@@ -1,0 +1,22 @@
+name: Voting frontend
+on:
+  push:
+    branches: [main, change-06-voting-ui]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: projects/voting-dapp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node --test tests/vote.mjs
+      - run: npm run build
