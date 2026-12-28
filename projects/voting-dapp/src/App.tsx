@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NetworkId, WalletId, WalletManager, WalletProvider, useWallet } from '@txnlab/use-wallet-react'
 import algosdk from 'algosdk'
-import { algod, appId, ballot, totals, type Choice } from './vote'
+import { algod, appId, ballot, share, totals, type Choice } from './vote'
 
 const manager = new WalletManager({ wallets: [WalletId.PERA], defaultNetwork: NetworkId.TESTNET })
 
@@ -16,6 +16,8 @@ function Poll() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [updated, setUpdated] = useState('')
+  const [pending, setPending] = useState('')
   const request = useRef(0)
 
   const refresh = useCallback(async () => {
@@ -25,10 +27,12 @@ function Poll() {
     try {
       const app = await algod.getApplicationByID(appId).do()
       const result = totals(app.params.globalState)
-      if (id === request.current) setVotes(result)
+      if (id === request.current) {
+        setVotes(result)
+        setUpdated(new Date().toLocaleTimeString())
+      }
     } catch {
       if (id === request.current) {
-        setVotes(undefined)
         setError('Could not read the poll. Check your connection and refresh.')
       }
     } finally {
@@ -52,7 +56,7 @@ function Poll() {
   }
 
   async function vote(choice: Choice) {
-    if (!activeAddress || busy || !votes || reading) return
+    if (!activeAddress || busy || !votes || reading || error || pending) return
     setBusy(true)
     let submitted = ''
     try {
@@ -70,6 +74,7 @@ function Poll() {
       setMessage('Option ' + choice + ' confirmed. Transaction ' + submitted)
       await refresh()
     } catch {
+      setPending(submitted)
       setMessage(submitted
         ? 'Confirmation unknown. Check this transaction before voting again: ' + submitted
         : 'Vote cancelled or unavailable. Check TestNet, your wallet and the network fee.')
@@ -87,13 +92,16 @@ function Poll() {
     <button disabled={busy || (!activeWallet && !wallets.length)} onClick={connect}>
       {activeWallet ? 'Disconnect' : 'Connect Pera Wallet'}
     </button>
+    {updated && <p className="stamp">{error ? 'Last known results' : 'Updated'} · {updated}</p>}
     <section aria-label="Poll results" aria-busy={reading}>
       <h2>{total === undefined ? 'Results' : total.toString() + ' votes'}</h2>
       {(['A', 'B'] as const).map(choice => <article key={choice}>
-        <strong>Option {choice} · {votes?.[choice].toString() ?? '—'}</strong>
+        <div className="row"><strong>Option {choice} · {votes?.[choice].toString() ?? '—'}</strong>
+          <span>{votes && total !== undefined ? share(votes[choice], total) + '%' : '—'}</span>
+        </div>
         <progress aria-label={'Option ' + choice + ' share'} max={100}
-          value={votes && total ? Number(votes[choice] * 10000n / total) / 100 : 0} />
-        <button disabled={!activeAddress || busy || reading || !votes} onClick={() => vote(choice)}>
+          value={votes && total ? share(votes[choice], total) : 0} />
+        <button disabled={!activeAddress || busy || reading || !votes || !!error || !!pending} onClick={() => vote(choice)}>
           Vote {choice}
         </button>
       </article>)}
@@ -101,5 +109,14 @@ function Poll() {
     </section>
     {error && <p role="alert">{error}</p>}
     <p role="status">{message}</p>
+    {pending && <aside>
+      <strong>Confirm the previous transaction before voting again.</strong>
+      <p>Transaction ID <code>{pending}</code></p>
+      <button disabled={reading || busy} onClick={() => {
+        setPending('')
+        setMessage('')
+        void refresh()
+      }}>I checked the transaction · Refresh</button>
+    </aside>}
   </main>
 }

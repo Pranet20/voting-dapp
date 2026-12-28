@@ -27,3 +27,9 @@ export function ballot(sender: string, choice: Choice, params: algosdk.Suggested
   if (txn.fee > 1000n) throw new Error('Fee exceeds 0.001 ALGO')
   return txn
 }
+
+// Round to basis points only after multiplying, so uint64 counts stay exact.
+export function share(count: bigint, total: bigint) {
+  if (total === 0n) return 0
+  return Number((count * 10000n + total / 2n) / total) / 100
+}
