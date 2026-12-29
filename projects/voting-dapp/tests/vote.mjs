@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import algosdk from 'algosdk'
-import { ballot, totals } from '../src/vote.ts'
+import { ballot, totals, share } from '../src/vote.ts'
 
 const sender = algosdk.encodeAddress(new Uint8Array(32))
 const params = { genesisID: 'testnet-v1.0', firstValid: 1n, lastValid: 100n, fee: 1000n, minFee: 1000n, flatFee: true }
@@ -32,4 +32,10 @@ test('reads zero and repeated votes without losing uint64 precision', () => {
 test('missing or invalid counters never appear as zero', () => {
   assert.throws(() => totals([]))
   assert.throws(() => totals([entry('option_a', 0n), entry('option_b', '0')]))
+})
+
+test('poll shares handle empty polls and large counters', () => {
+  assert.equal(share(0n, 0n), 0)
+  assert.equal(share(2n, 3n), 66.67)
+  assert.equal(share(2n ** 63n, 2n ** 64n), 50)
 })
