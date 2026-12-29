@@ -33,3 +33,15 @@ export function share(count: bigint, total: bigint) {
   if (total === 0n) return 0
   return Number((count * 10000n + total / 2n) / total) / 100
 }
+
+const receiptKey = 'testnet:' + appId + ':pending'
+
+export function readReceipt(store: Storage): string {
+  const value = store.getItem(receiptKey) || ''
+  return /^[A-Z2-7]{52}$/.test(value) ? value : ''
+}
+
+export function saveReceipt(store: Storage, id: string) {
+  if (id) store.setItem(receiptKey, id)
+  else store.removeItem(receiptKey)
+}

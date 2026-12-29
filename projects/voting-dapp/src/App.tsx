@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NetworkId, WalletId, WalletManager, WalletProvider, useWallet } from '@txnlab/use-wallet-react'
 import algosdk from 'algosdk'
-import { algod, appId, ballot, share, totals, type Choice } from './vote'
+import { algod, appId, ballot, readReceipt, saveReceipt, share, totals, type Choice } from './vote'
 
 const manager = new WalletManager({ wallets: [WalletId.PERA], defaultNetwork: NetworkId.TESTNET })
 
@@ -17,7 +17,9 @@ function Poll() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [updated, setUpdated] = useState('')
-  const [pending, setPending] = useState('')
+  const [pending, setPending] = useState(() => {
+    try { return readReceipt(localStorage) } catch { return '' }
+  })
   const request = useRef(0)
 
   const refresh = useCallback(async () => {
@@ -55,6 +57,20 @@ function Poll() {
     }
   }
 
+  async function checkReceipt() {
+    setBusy(true)
+    try {
+      const info = await algod.pendingTransactionInformation(pending).do()
+      if (info.confirmedRound || info.poolError) {
+        saveReceipt(localStorage, '')
+        setPending('')
+        setMessage(info.confirmedRound ? 'Confirmed in round ' + info.confirmedRound : 'Transaction rejected by TestNet.')
+        await refresh()
+      } else setMessage('Still pending. Check again before voting.')
+    } catch { setMessage('Status unavailable. Verify the transaction in the explorer.') }
+    finally { setBusy(false) }
+  }
+
   async function vote(choice: Choice) {
     if (!activeAddress || busy || !votes || reading || error || pending) return
     setBusy(true)
@@ -67,10 +83,14 @@ function Poll() {
       if (!signed || algosdk.decodeSignedTransaction(signed).txn.txID() !== txn.txID()) {
         throw new Error('Invalid wallet response')
       }
+      saveReceipt(localStorage, txn.txID())
       submitted = txn.txID()
+      setPending(submitted)
       setMessage('Waiting for confirmation… ' + submitted)
       await algod.sendRawTransaction(signed).do()
       await algosdk.waitForConfirmation(algod, submitted, 6)
+      saveReceipt(localStorage, '')
+      setPending('')
       setMessage('Option ' + choice + ' confirmed. Transaction ' + submitted)
       await refresh()
     } catch {
@@ -112,7 +132,10 @@ function Poll() {
     {pending && <aside>
       <strong>Confirm the previous transaction before voting again.</strong>
       <p>Transaction ID <code>{pending}</code></p>
+      <a href={'https://testnet.explorer.perawallet.app/tx/' + pending + '/'} target="_blank" rel="noreferrer">View on TestNet</a>
+      <button disabled={reading || busy} onClick={checkReceipt}>Check status</button>
       <button disabled={reading || busy} onClick={() => {
+        try { saveReceipt(localStorage, '') } catch { setMessage('Browser storage unavailable.'); return }
         setPending('')
         setMessage('')
         void refresh()
