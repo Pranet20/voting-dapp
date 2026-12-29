@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import algosdk from 'algosdk'
-import { ballot, totals, share } from '../src/vote.ts'
+import { ballot, totals, share, saveReceipt, readReceipt } from '../src/vote.ts'
 
 const sender = algosdk.encodeAddress(new Uint8Array(32))
 const params = { genesisID: 'testnet-v1.0', firstValid: 1n, lastValid: 100n, fee: 1000n, minFee: 1000n, flatFee: true }
@@ -38,4 +38,16 @@ test('poll shares handle empty polls and large counters', () => {
   assert.equal(share(0n, 0n), 0)
   assert.equal(share(2n, 3n), 66.67)
   assert.equal(share(2n ** 63n, 2n ** 64n), 50)
+})
+
+test('restore the signed transaction ID after reload until explicitly resolved', () => {
+  const data = new Map()
+  const store = { getItem: k => data.get(k), setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) }
+  const id = ballot(sender, 'A', params).txID()
+  saveReceipt(store, id)
+  assert.equal(readReceipt(store), id)
+  saveReceipt(store, '')
+  assert.equal(readReceipt(store), '')
+  saveReceipt(store, 'malformed')
+  assert.equal(readReceipt(store), '')
 })
